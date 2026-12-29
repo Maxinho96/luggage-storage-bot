@@ -5,10 +5,8 @@ from datetime import datetime
 
 from telegram.ext import Application, ContextTypes
 
-from luggage_storage_bot.baggy import close_session as close_baggy_session
-from luggage_storage_bot.baggy import get_lockers_amount
-from luggage_storage_bot.promotec import close_session as close_promotec_session
-from luggage_storage_bot.promotec import get_lockers_state
+from luggage_storage_bot.baggy import baggy_scraper
+from luggage_storage_bot.promotec import promotec_scraper
 
 TOKEN = os.getenv("TOKEN")
 MAX_ID = os.getenv("MAX_ID")
@@ -20,7 +18,7 @@ last_lockers_amount = None
 
 async def check_lockers_state(context: ContextTypes.DEFAULT_TYPE) -> None:
     global last_lockers_state
-    current_lockers_state = await get_lockers_state()
+    current_lockers_state = await promotec_scraper.get_lockers_state()
     if len(current_lockers_state) == 20 and current_lockers_state != last_lockers_state:
         current_used_lockers = [
             num
@@ -59,7 +57,7 @@ async def check_lockers_state(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def check_lockers_amount(context: ContextTypes.DEFAULT_TYPE) -> None:
     global last_lockers_amount
-    current_lockers_amount = await get_lockers_amount()
+    current_lockers_amount = await baggy_scraper.get_lockers_amount()
     if (
         current_lockers_amount is not None
         and current_lockers_amount != last_lockers_amount
@@ -85,7 +83,7 @@ async def check_lockers_amount(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def close_http_sessions(_application: Application) -> None:
-    await asyncio.gather(close_baggy_session(), close_promotec_session())
+    await asyncio.gather(baggy_scraper.close(), promotec_scraper.close())
 
 
 def main():

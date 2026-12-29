@@ -7,7 +7,8 @@ Telegram bot that monitors a cloud-based locker management system and sends real
 | File | Responsibility |
 |------|---------------|
 | [`src/luggage_storage_bot/bot.py`](src/luggage_storage_bot/bot.py) | Telegram bot setup, job queue, message formatting and delivery |
-| [`src/luggage_storage_bot/promotec.py`](src/luggage_storage_bot/promotec.py) | Locker-state authentication and HTML scraping of `https://client.somee.com/` |
+| [`src/luggage_storage_bot/base_scraper.py`](src/luggage_storage_bot/base_scraper.py) | Shared async HTTP session, authentication lifecycle, and retry handling |
+| [`src/luggage_storage_bot/promotec.py`](src/luggage_storage_bot/promotec.py) | Promotec locker-state authentication and HTML scraping |
 | [`src/luggage_storage_bot/baggy.py`](src/luggage_storage_bot/baggy.py) | Baggy authentication and monthly revenue retrieval |
 
 **Data flow**: `promotec.py` scrapes locker state and `baggy.py` retrieves monthly revenue → `bot.py` compares against previous values → sends Telegram messages only when values change.
