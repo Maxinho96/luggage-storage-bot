@@ -1,6 +1,5 @@
 import os
 import re
-from datetime import datetime
 
 import requests
 from bs4 import BeautifulSoup
@@ -14,14 +13,14 @@ def authenticate(session: requests.Session) -> dict[str, str]:
 
     user_payload = {
         **get_tokens(response.text),
-        "txtUserName": os.getenv("USER"),
+        "txtUserName": os.getenv("USER_PROMOTEC"),
         "btnSelecUser": "Select",
     }
     user_response = session.post(URL, data=user_payload, timeout=10)
 
     password_payload = {
         **get_tokens(user_response.text),
-        "txtSysPsw": os.getenv("PASSWORD"),
+        "txtSysPsw": os.getenv("PASSWORD_PROMOTEC"),
         "btnSelectSystem_2": "Roma Prati cloud",
     }
     password_response = session.post(URL, data=password_payload, timeout=10)
@@ -74,42 +73,3 @@ def get_lockers_state() -> dict[int, bool]:
         lockers[locker_number] = color == "Green"
 
     return lockers
-
-
-def get_lockers_amount():
-    session = requests.Session()
-    tokens = authenticate(session)
-
-    payload_counters = {"BtnCounters": "Counters", **tokens}
-    response_counters = session.post(URL, data=payload_counters, timeout=10)
-    tokens_counters = get_tokens(response_counters.text)
-
-    payload_incomming = {
-        "__EVENTTARGET": "__Page",
-        "__EVENTARGUMENT": "PBArg",
-        "TxtIncomming": "0",
-        **tokens_counters,
-    }
-    response_incomming = session.post(URL, data=payload_incomming, timeout=10)
-    tokens_incomming = get_tokens(response_incomming.text)
-
-    payload = {
-        "monthList": f"{datetime.now():%m/%Y}",
-        "BtnGetCounterRecords": "Get Incoming",
-        **tokens_incomming,
-    }
-
-    response = session.post(URL, data=payload, timeout=10)
-
-    html_content = response.text
-
-    soup = BeautifulSoup(html_content, "html.parser")
-
-    incoming_input = soup.find("input", id="TxtIncomming")
-    if not incoming_input:
-        return None
-
-    incoming_value = incoming_input.get("value")
-    incoming_float = float(incoming_value)
-
-    return incoming_float

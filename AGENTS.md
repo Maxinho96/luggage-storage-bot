@@ -7,9 +7,10 @@ Telegram bot that monitors a cloud-based locker management system and sends real
 | File | Responsibility |
 |------|---------------|
 | [`src/luggage_storage_bot/bot.py`](src/luggage_storage_bot/bot.py) | Telegram bot setup, job queue, message formatting and delivery |
-| [`src/luggage_storage_bot/promotec.py`](src/luggage_storage_bot/promotec.py) | Authentication and HTML scraping of `https://client.somee.com/` |
+| [`src/luggage_storage_bot/promotec.py`](src/luggage_storage_bot/promotec.py) | Locker-state authentication and HTML scraping of `https://client.somee.com/` |
+| [`src/luggage_storage_bot/baggy.py`](src/luggage_storage_bot/baggy.py) | Baggy authentication and monthly revenue retrieval |
 
-**Data flow**: `promotec.py` authenticates and scrapes locker state/revenue → `bot.py` compares against previous state → sends Telegram message only when state changes.
+**Data flow**: `promotec.py` scrapes locker state and `baggy.py` retrieves monthly revenue → `bot.py` compares against previous values → sends Telegram messages only when values change.
 
 Global state in `bot.py` tracks previous locker state and revenue to detect changes:
 ```python
@@ -40,8 +41,10 @@ All required at runtime — no defaults:
 | `TOKEN` | Telegram bot token |
 | `MAX_ID` | Telegram chat ID for Max |
 | `ANNA_ID` | Telegram chat ID for Anna |
-| `USER` | Username for `client.somee.com` |
-| `PASSWORD` | Password for `client.somee.com` |
+| `USER_PROMOTEC` | Username for `client.somee.com` |
+| `PASSWORD_PROMOTEC` | Password for `client.somee.com` |
+| `USER_BAGGY` | Username for `www.baggylockers.com` |
+| `PASSWORD_BAGGY` | Password for `www.baggylockers.com` |
 
 ## Key Constraints
 

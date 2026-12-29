@@ -5,7 +5,8 @@ from datetime import datetime
 
 from telegram.ext import Application, ContextTypes
 
-from luggage_storage_bot.promotec import get_lockers_amount, get_lockers_state
+from luggage_storage_bot.baggy import get_lockers_amount
+from luggage_storage_bot.promotec import get_lockers_state
 
 TOKEN = os.getenv("TOKEN")
 MAX_ID = os.getenv("MAX_ID")
@@ -57,7 +58,10 @@ async def check_lockers_state(context: ContextTypes.DEFAULT_TYPE) -> None:
 async def check_lockers_amount(context: ContextTypes.DEFAULT_TYPE) -> None:
     global last_lockers_amount
     current_lockers_amount = await asyncio.to_thread(get_lockers_amount)
-    if current_lockers_amount and current_lockers_amount != last_lockers_amount:
+    if (
+        current_lockers_amount is not None
+        and current_lockers_amount != last_lockers_amount
+    ):
         amount_line = f"💰 Totale incassi: {current_lockers_amount:.2f} €"
 
         if last_lockers_amount is not None:
