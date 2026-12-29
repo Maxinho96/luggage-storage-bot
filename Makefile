@@ -1,6 +1,9 @@
 install:
 	uv sync
 
+deploy:
+	bash ./deploy.sh
+
 run:
 	uv run python src/luggage_storage_bot/bot.py
 

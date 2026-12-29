@@ -23,6 +23,7 @@ last_lockers_amount = None
 
 ```bash
 make install        # uv sync — install dependencies
+make deploy          # deploy to DietPi.local over SSH
 make run            # run the bot
 make check          # ruff format --check + ruff check (run before committing)
 make format         # ruff format — auto-format code
@@ -35,7 +36,9 @@ The project uses `uv` for package management. Always use `uv` (not pip) to manag
 
 ## Deployment
 
-`start.sh` is used to deploy and start the bot on a Raspberry Pi running DietPi.
+Run `make deploy` to deploy to `DietPi.local` over SSH as the `dietpi` user. The deployment script aligns the checkout to the remote's default branch, installs or updates `uv`, runs `make install`, copies the local `.env` into the remote checkout, installs `dietpi-autostart.sh` in DietPi's autostart location, and reboots the Raspberry Pi.
+
+`dietpi-autostart.sh` is installed as `/var/lib/dietpi/dietpi-autostart/custom.sh` and starts the bot when DietPi boots.
 
 ## Environment Variables
 
