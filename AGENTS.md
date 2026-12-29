@@ -33,6 +33,10 @@ make update         # uv lock --upgrade — upgrade dependencies
 
 The project uses `uv` for package management. Always use `uv` (not pip) to manage packages.
 
+## Deployment
+
+`start.sh` is used to deploy and start the bot on a Raspberry Pi running DietPi.
+
 ## Environment Variables
 
 All required at runtime — no defaults:
