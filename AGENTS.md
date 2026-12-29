@@ -45,8 +45,8 @@ All required at runtime — no defaults:
 
 ## Key Constraints
 
-- **Python `~=3.9.0`** (3.9.x only) — do not use syntax or stdlib features from 3.10+.
-- `python-telegram-bot==11.1.0` — old API; uses `Updater`/`JobQueue`, not the modern `Application` pattern.
+- **Python `>=3.15`** — Python 3.15 is the current minimum supported version.
+- `python-telegram-bot` uses the async `Application` and `JobQueue` APIs.
 - `promotec.py` handles a 3-step ASP.NET form auth flow (VIEWSTATE + EVENTVALIDATION tokens); changing the flow order will break authentication.
 - Messages are in Italian (e.g., `"Stato locker aggiornato"`, `"Incassi aggiornati"`).
 - Job interval is 5 minutes (`interval=60 * 5`).

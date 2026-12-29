@@ -1,8 +1,9 @@
+import asyncio
 import os
 from calendar import monthrange
 from datetime import datetime
 
-from telegram.ext import Updater
+from telegram.ext import Application, ContextTypes
 
 from luggage_storage_bot.promotec import get_lockers_amount, get_lockers_state
 
@@ -14,9 +15,9 @@ last_lockers_state: dict[int, bool] = {}
 last_lockers_amount = None
 
 
-def check_lockers_state(bot, job):
+async def check_lockers_state(context: ContextTypes.DEFAULT_TYPE) -> None:
     global last_lockers_state
-    current_lockers_state = get_lockers_state()
+    current_lockers_state = await asyncio.to_thread(get_lockers_state)
     if len(current_lockers_state) == 20 and current_lockers_state != last_lockers_state:
         current_used_lockers = [
             num
@@ -47,15 +48,15 @@ def check_lockers_state(bot, job):
             f"🔴 Usati: {len(current_used_lockers)} | 🟢 Liberi: {len(current_unused_lockers)}\n"
             f"{locker_list}"
         )
-        bot.send_message(chat_id=ANNA_ID, text=message)
-        bot.send_message(chat_id=MAX_ID, text=message)
+        await context.bot.send_message(chat_id=ANNA_ID, text=message)
+        await context.bot.send_message(chat_id=MAX_ID, text=message)
 
         last_lockers_state = current_lockers_state
 
 
-def check_lockers_amount(bot, job):
+async def check_lockers_amount(context: ContextTypes.DEFAULT_TYPE) -> None:
     global last_lockers_amount
-    current_lockers_amount = get_lockers_amount()
+    current_lockers_amount = await asyncio.to_thread(get_lockers_amount)
     if current_lockers_amount and current_lockers_amount != last_lockers_amount:
         amount_line = f"💰 Totale incassi: {current_lockers_amount:.2f} €"
 
@@ -71,21 +72,18 @@ def check_lockers_amount(bot, job):
         amount_line += f"\n📅 Media giornaliera: {average_daily_amount:.2f} €\n📽️ Proiezione mensile: {projected_monthly_amount:.2f} €"
 
         message = f"Incassi aggiornati\n{amount_line}"
-        bot.send_message(chat_id=ANNA_ID, text=message)
-        bot.send_message(chat_id=MAX_ID, text=message)
+        await context.bot.send_message(chat_id=ANNA_ID, text=message)
+        await context.bot.send_message(chat_id=MAX_ID, text=message)
 
         last_lockers_amount = current_lockers_amount
 
 
 def main():
-    updater = Updater(TOKEN)
-
-    job_queue = updater.job_queue
-    job_queue.run_repeating(check_lockers_state, interval=60 * 5, first=0)
-    job_queue.run_repeating(check_lockers_amount, interval=60 * 5, first=0)
-
-    updater.start_polling()
-    updater.idle()
+    application = Application.builder().token(TOKEN).build()
+    job_queue = application.job_queue
+    job_queue.run_repeating(check_lockers_state, interval=60 * 5, first=1)
+    job_queue.run_repeating(check_lockers_amount, interval=60 * 5, first=1)
+    application.run_polling()
 
 
 if __name__ == "__main__":
