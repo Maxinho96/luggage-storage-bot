@@ -1,28 +1,28 @@
+import asyncio
 import os
 import re
-import threading
 
-import requests
+import httpx
 from bs4 import BeautifulSoup
 
 URL = "https://client.somee.com/"
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36"
-_SESSION: requests.Session | None = None
+_SESSION: httpx.AsyncClient | None = None
 _TOKENS: dict[str, str] | None = None
-_SESSION_LOCK = threading.Lock()
+_SESSION_LOCK = asyncio.Lock()
 
 
 class _SessionExpired(Exception):
     pass
 
 
-def authenticate(session: requests.Session) -> dict[str, str]:
+async def authenticate(session: httpx.AsyncClient) -> dict[str, str]:
     username = os.getenv("USER_PROMOTEC")
     password = os.getenv("PASSWORD_PROMOTEC")
     if not username or not password:
         raise RuntimeError("USER_PROMOTEC and PASSWORD_PROMOTEC must be set")
 
-    response = session.post(URL, timeout=10)
+    response = await session.post(URL)
     response.raise_for_status()
 
     user_payload = {
@@ -30,7 +30,7 @@ def authenticate(session: requests.Session) -> dict[str, str]:
         "txtUserName": username,
         "btnSelecUser": "Select",
     }
-    user_response = session.post(URL, data=user_payload, timeout=10)
+    user_response = await session.post(URL, data=user_payload)
     user_response.raise_for_status()
 
     password_payload = {
@@ -38,7 +38,7 @@ def authenticate(session: requests.Session) -> dict[str, str]:
         "txtSysPsw": password,
         "btnSelectSystem_2": "Roma Prati cloud",
     }
-    password_response = session.post(URL, data=password_payload, timeout=10)
+    password_response = await session.post(URL, data=password_payload)
     password_response.raise_for_status()
 
     return get_tokens(password_response.text)
@@ -73,27 +73,33 @@ def _is_login_page(html_content: str) -> bool:
     )
 
 
-def _get_authenticated_session() -> tuple[requests.Session, dict[str, str]]:
-    global _SESSION, _TOKENS
-    session = _SESSION
-    tokens = _TOKENS
-    if session is None or tokens is None:
-        session = requests.Session()
-        tokens = authenticate(session)
-        _SESSION = session
-        _TOKENS = tokens
+async def _create_authenticated_session() -> tuple[httpx.AsyncClient, dict[str, str]]:
+    session = httpx.AsyncClient(
+        timeout=10,
+        follow_redirects=True,
+        headers={"user-agent": USER_AGENT},
+    )
+    try:
+        tokens = await authenticate(session)
+    except httpx.HTTPError, RuntimeError, ValueError:
+        await session.aclose()
+        raise
     return session, tokens
 
 
-def _fetch_lockers_state(
-    session: requests.Session, tokens: dict[str, str]
+async def _get_authenticated_session() -> tuple[httpx.AsyncClient, dict[str, str]]:
+    global _SESSION, _TOKENS
+    if _SESSION is None or _TOKENS is None:
+        _SESSION, _TOKENS = await _create_authenticated_session()
+    return _SESSION, _TOKENS
+
+
+async def _fetch_lockers_state(
+    session: httpx.AsyncClient, tokens: dict[str, str]
 ) -> tuple[dict[int, bool], dict[str, str]]:
     payload = {"__EVENTTARGET": "__Page", "__EVENTARGUMENT": "PBArg", **tokens}
-    headers = {
-        "user-agent": USER_AGENT,
-    }
 
-    response = session.post(URL, headers=headers, data=payload, timeout=10)
+    response = await session.post(URL, data=payload)
     if response.status_code == 401 or _is_login_page(response.text):
         raise _SessionExpired
     response.raise_for_status()
@@ -123,29 +129,39 @@ def _fetch_lockers_state(
     return lockers, next_tokens
 
 
-def _clear_session(session: requests.Session) -> None:
+async def _clear_session(session: httpx.AsyncClient) -> None:
     global _SESSION, _TOKENS
-    session.close()
+    await session.aclose()
     _SESSION = None
     _TOKENS = None
 
 
-def get_lockers_state() -> dict[int, bool]:
+async def get_lockers_state() -> dict[int, bool]:
     global _TOKENS
-    with _SESSION_LOCK:
-        session, tokens = _get_authenticated_session()
+    async with _SESSION_LOCK:
+        session, tokens = await _get_authenticated_session()
         try:
-            lockers, next_tokens = _fetch_lockers_state(session, tokens)
+            lockers, next_tokens = await _fetch_lockers_state(session, tokens)
         except _SessionExpired:
-            _clear_session(session)
-            session, tokens = _get_authenticated_session()
+            await _clear_session(session)
+            session, tokens = await _get_authenticated_session()
             try:
-                lockers, next_tokens = _fetch_lockers_state(session, tokens)
+                lockers, next_tokens = await _fetch_lockers_state(session, tokens)
             except _SessionExpired as error:
-                _clear_session(session)
+                await _clear_session(session)
                 raise RuntimeError(
                     "Promotec session expired after reauthentication"
                 ) from error
 
         _TOKENS = next_tokens
         return lockers
+
+
+async def close_session() -> None:
+    global _SESSION, _TOKENS
+    async with _SESSION_LOCK:
+        if _SESSION is not None:
+            session = _SESSION
+            _SESSION = None
+            _TOKENS = None
+            await session.aclose()

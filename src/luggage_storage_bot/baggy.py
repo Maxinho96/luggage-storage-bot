@@ -1,9 +1,9 @@
+import asyncio
 import os
 import re
-import threading
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
-import requests
+import httpx
 from bs4 import BeautifulSoup
 
 URL = "https://www.baggylockers.com"
@@ -11,26 +11,26 @@ LOGIN_URL = f"{URL}/accedi/"
 DASHBOARD_URL = f"{URL}/area-riservata/"
 RESERVATIONS_URL = f"{URL}/api/affiliates/depositi"
 DEPOSIT_PATH = re.compile(r"(?:^|/)area-riservata/depositi/([^/]+)/?$")
-_SESSION: requests.Session | None = None
-_SESSION_LOCK = threading.Lock()
+_SESSION: httpx.AsyncClient | None = None
+_SESSION_LOCK = asyncio.Lock()
 
 
 class _SessionExpired(Exception):
     pass
 
 
-def authenticate(session: requests.Session) -> None:
+async def authenticate(session: httpx.AsyncClient) -> None:
     username = os.getenv("USER_BAGGY")
     password = os.getenv("PASSWORD_BAGGY")
     if not username or not password:
         raise RuntimeError("USER_BAGGY and PASSWORD_BAGGY must be set")
 
-    session.get(LOGIN_URL, timeout=10).raise_for_status()
-    response = session.post(
+    response = await session.get(LOGIN_URL)
+    response.raise_for_status()
+    response = await session.post(
         f"{URL}/api/affiliates/login",
         json={"username": username, "password": password},
         headers={"Origin": URL, "Referer": LOGIN_URL},
-        timeout=10,
     )
     response.raise_for_status()
 
@@ -76,33 +76,40 @@ def _get_report_amount_cents(report: dict) -> int:
     return total_cents
 
 
-def _get_authenticated_session() -> requests.Session:
+async def _create_authenticated_session() -> httpx.AsyncClient:
+    session = httpx.AsyncClient(timeout=10, follow_redirects=True)
+    try:
+        await authenticate(session)
+    except httpx.HTTPError, RuntimeError, ValueError:
+        await session.aclose()
+        raise
+    return session
+
+
+async def _get_authenticated_session() -> httpx.AsyncClient:
     global _SESSION
     if _SESSION is None:
-        session = requests.Session()
-        authenticate(session)
-        _SESSION = session
+        _SESSION = await _create_authenticated_session()
     return _SESSION
 
 
-def _check_response(response: requests.Response) -> None:
-    final_path = urlparse(response.url).path.rstrip("/")
+def _check_response(response: httpx.Response) -> None:
+    final_path = response.url.path.rstrip("/")
     if response.status_code == 401 or final_path.split("/")[-1] == "accedi":
         raise _SessionExpired
     response.raise_for_status()
 
 
-def _fetch_lockers_amount(session: requests.Session) -> float:
-    dashboard_response = session.get(DASHBOARD_URL, timeout=10)
+async def _fetch_lockers_amount(session: httpx.AsyncClient) -> float:
+    dashboard_response = await session.get(DASHBOARD_URL)
     _check_response(dashboard_response)
     deposit_ids = _get_assigned_deposit_ids(dashboard_response.text)
 
     total_cents = 0
     for deposit_id in deposit_ids:
-        response = session.get(
-            f"{RESERVATIONS_URL}/{requests.utils.quote(deposit_id, safe='')}/reservations",
+        response = await session.get(
+            f"{RESERVATIONS_URL}/{quote(deposit_id, safe='')}/reservations",
             params={"from": "", "to": ""},
-            timeout=10,
         )
         _check_response(response)
 
@@ -116,22 +123,31 @@ def _fetch_lockers_amount(session: requests.Session) -> float:
     return total_cents / 100
 
 
-def get_lockers_amount() -> float:
+async def get_lockers_amount() -> float:
     global _SESSION
-    with _SESSION_LOCK:
-        session = _get_authenticated_session()
+    async with _SESSION_LOCK:
+        session = await _get_authenticated_session()
         try:
-            return _fetch_lockers_amount(session)
+            return await _fetch_lockers_amount(session)
         except _SessionExpired:
-            session.close()
+            await session.aclose()
             _SESSION = None
 
-        session = _get_authenticated_session()
+        session = await _get_authenticated_session()
         try:
-            return _fetch_lockers_amount(session)
+            return await _fetch_lockers_amount(session)
         except _SessionExpired as error:
-            session.close()
+            await session.aclose()
             _SESSION = None
             raise RuntimeError(
                 "Baggy session expired after reauthentication"
             ) from error
+
+
+async def close_session() -> None:
+    global _SESSION
+    async with _SESSION_LOCK:
+        if _SESSION is not None:
+            session = _SESSION
+            _SESSION = None
+            await session.aclose()

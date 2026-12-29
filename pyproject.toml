@@ -7,7 +7,7 @@ requires-python = ">=3.15"
 dependencies = [
     "python-telegram-bot[job-queue]",
     "beautifulsoup4",
-    "requests",
+    "httpx>=0.28.1",
 ]
 [dependency-groups]
 dev = [
