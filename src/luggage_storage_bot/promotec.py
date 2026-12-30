@@ -15,7 +15,7 @@ USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36
 
 class PromotecScraper(AuthenticatedScraper[dict[str, str], dict[int, bool]]):
     def __init__(self) -> None:
-        super().__init__("Promotec", headers={"user-agent": USER_AGENT})
+        super().__init__("Promotec", headers={"user-agent": USER_AGENT}, timeout=60)
 
     async def _authenticate(self, client: httpx.AsyncClient) -> dict[str, str]:
         username = get_required_env("USER_PROMOTEC")
